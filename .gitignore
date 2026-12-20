@@ -1,0 +1,27 @@
+# Local editor and operating system files
+.DS_Store
+*~
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Generated build and test output
+result
+result-*
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+
+# Local benchmark output; commit only reviewed, sanitized results
+benchmarks/results/
