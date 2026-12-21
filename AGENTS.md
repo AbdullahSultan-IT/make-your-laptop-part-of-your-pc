@@ -8,6 +8,8 @@ Build a wireless workspace across a desktop and an Apple Silicon laptop. Keep tw
 - Treat this file as guidance, not permission to start every phase. For a first request to start, run Phase 0A only on Fedora, or 0B only on macOS. If the environment is a container, VM, remote runner or unexpected OS, state the scope and avoid attributing its hardware to the physical host.
 - Return a concise, sanitized report for review after each requested milestone. No external chat receives this output automatically. Preserve existing user work. Do not change system state, publish, or advance to migration based on a diagnostic request.
 - Ask only for decisions or missing evidence that affects the next step. Never request passwords, recovery keys, tokens or raw logs.
+- The desktop intentionally uses Ethernet; the Apple Silicon laptop uses Wi-Fi through the same home router. A direct computer-to-computer cable is not required. Network benchmarking happens after both migrations.
+- Generate private reports automatically outside both repositories under `~/Codex-Reports`; never commit local reports.
 
 ## Phase 0 — local preflight before any migration
 
@@ -50,7 +52,7 @@ Use the same trusted home Wi-Fi. Check the route to the designated peer locally 
 
 1. Offload a bounded job via SSH with verified host keys. Measure available memory and pressure on both hosts. Keep local use independent of the laptop.
 2. Monitor both machines using Node Exporter, Prometheus and Grafana. Keep dashboards local and restrict peer access. Mark stale data offline.
-3. Share input through Deskflow with encrypted pairing. Start with clipboard off. Test GNOME Wayland permissions, lock and reconnect.
+3. Share input through Deskflow with encrypted pairing. Start with clipboard off. Test KDE Plasma Wayland permissions, lock and reconnect.
 4. Forward individual remote windows through Xpra over SSH. Test a virtual X11 session first, separate app profiles and reattachment. Keep file transfer and clipboard off by default.
 5. Use a named Docker context over SSH. Prefer rootless operation, ARM-compatible images and laptop-side volumes. Never expose the Docker daemon over TCP.
 6. Use Nix SSH builders for matching architectures. Verify an uncached ARM build remotely and an x86 build locally. Limit builder privileges and concurrency.
