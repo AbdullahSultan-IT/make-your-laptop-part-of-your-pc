@@ -1,89 +1,92 @@
-# Make Your Laptop Part of Your PC
+# Orbit · Make your laptop part of your PC
 
-Build a wireless workspace that combines a desktop and an Apple Silicon laptop while keeping their operating systems and memory separate. The desktop keeps its two monitors and input devices. The laptop display becomes a third workspace, and selected jobs can use the laptop's CPU and memory.
+**My PC was running out of RAM. My MacBook was sitting next to it, barely doing anything. Could I put that spare memory to work without leaving my desktop?**
 
-This private repository is the reusable, opt-in project. Machine-specific NixOS configuration belongs in the separate private `nixos-machines` repository. This initial structure establishes documentation and project boundaries; the features below are planned and are not implemented yet.
+I built Orbit to answer that question. I use one keyboard and mouse across two desktop monitors and a MacBook Air M1. When the PC is busy, I can open my next terminal on the MacBook from the PC keyboard. The MacBook runs the terminal and the programs I start inside it.
 
-## Motivation and architecture
+The useful trick is choosing **where the work starts**. Each computer keeps its own CPU, memory and operating system. Orbit makes it easier to use both from the same desk.
 
-Moving a suitable workload to the laptop may reduce memory pressure on the desktop, but remote execution adds launch delay and can make interactive work feel less responsive. The project will compare local, remote, and automatic execution using repeated identical workloads. It will report measured memory use, launch latency, responsiveness, monitoring overhead, and recovery behavior without implying that the two machines share RAM or support live process migration.
+[See it in action](#one-keyboard-two-possible-destinations) · [How it works](#under-the-hood) · [What I tested](#what-i-tested) · [How to measure the benefit](docs/measuring-offload.md)
 
-The intended home setup connects the desktop by Ethernet and the laptop by Wi-Fi through the same router. A remote session, secure SSH connections, and local monitoring provide the links between the machines. The desktop remains independently usable when the laptop is asleep or unavailable. This network arrangement is a design assumption until tested on the user's network; network benchmarking is postponed until after migration.
+> **Project status** · Running on my two NixOS machines. This repository is a technical case study with a measurement guide. I keep the machine-specific configurations private. There is no installable release here yet.
 
-The project targets NixOS on `x86_64-linux` for the desktop and `aarch64-linux` on Apple Silicon for the laptop. Exact hardware support, pinned revisions, networking, and recovery procedures must be verified before migration. The private configuration repository imports reusable modules from this repository; deployment details do not belong here.
+## One keyboard, two possible destinations
+
+Imagine the PC is running a game and a browser. I want to analyze a large log file without competing for the same memory. If the file and tools are available on the MacBook, I can start the analysis there.
+
+| From the PC keyboard | What happens in my setup |
+| --- | --- |
+| **Super + Shift + Enter** | Open a terminal on the PC. |
+| **Super + Ctrl + Enter** | Request a terminal on the MacBook. The launcher can fall back to the PC if the MacBook is unavailable. |
+| **Super + Alt + Enter** | Let Orbit pick a screen in automatic mode. |
+
+**How can I tell which computer is doing the work?** I run `uname -m` in the new terminal. On my PC it prints `x86_64`. On my MacBook it prints `aarch64`. That check also catches an unexpected local fallback.
+
+I can see running apps grouped under **PC**, **Mac** and **Hidden** on either screen. Clicking a name focuses the window on its own machine. I can even restore a minimized PC window from the MacBook. The bar shows CPU and RAM usage for both computers, plus the MacBook battery.
+
+## Under the hood
 
 ```mermaid
 flowchart LR
-  subgraph Desktop[Desktop · x86_64-linux]
-    D1[Two monitors and input devices]
-    D2[Local applications]
-    D3[smart-run policy]
-    D4[Prometheus and Grafana]
-  end
-
-  subgraph Router[Same home router · planned topology]
-    LAN[Ethernet]
-    WLAN[Wi-Fi]
-  end
-
-  subgraph Laptop[Apple Silicon laptop · aarch64-linux]
-    L1[Built-in display]
-    L2[Selected remote workloads]
-    L3[Node Exporter]
-  end
-
-  D1 --- D2
-  D2 --> D3
-  D4 --> D3
-  D4 --> L3
-  Desktop -- Ethernet --> LAN
-  Laptop -- Wi-Fi --> WLAN
-  LAN --- Router
-  WLAN --- Router
-  D3 -. bounded workload over SSH .-> L2
-  D2 -. remote windows over SSH .-> L1
-  D2 -. shared input .-> L1
+    A["One keyboard and mouse"] --> L
+    subgraph PC["Desktop · AMD · NixOS"]
+        L["Orbit launcher"] --> D["Local app · PC RAM"]
+    end
+    L -->|"SSH launch request"| S
+    subgraph MAC["MacBook Air M1 · NixOS"]
+        S["User session"] --> M["Remote app · Mac RAM"]
+    end
+    D <-->|"Orbit tracks windows and routes focus"| M
 ```
 
-All cross-machine features are planned. The diagram describes the intended design, not a verified or deployed network.
+The desktop connects to the router over Ethernet and the MacBook over Wi-Fi. There is no cable between the computers. The laptop screen is a third work area with its own Linux session. Windows stay on the machine that runs them.
 
-## Planned features
+| Part | Job |
+| --- | --- |
+| **Lan Mouse and KDE Connect** | Share keyboard and pointer input, clipboard contents and files. |
+| **Hyprland and Quickshell** | Track windows, display the Orbit bar and handle focus and restore actions. |
+| **SSH and systemd** | Request a supported app and start it inside the MacBook’s graphical user session. |
+| **Prometheus, Node Exporter and Grafana** | Record and visualize how resource use changes on each host. |
+| **NixOS** | Define both systems, build for each CPU architecture and keep previous configurations available for rollback. |
 
-1. **Bounded workload offload over SSH.** Verify host keys, measure available memory and pressure on both hosts, and keep desktop work usable without the laptop.
-2. **Monitoring.** Use Node Exporter, Prometheus, and Grafana with local dashboards, restricted peer access, and clear offline status for stale data.
-3. **Shared input.** Evaluate Deskflow with encrypted pairing, clipboard disabled initially, and tests for GNOME Wayland permissions, locking, and reconnection.
-4. **Remote application windows.** Forward individual windows with Xpra over SSH, first using a virtual X11 session. Keep file transfer and clipboard disabled by default.
-5. **Remote container control.** Use a named Docker context over SSH, prefer rootless operation and ARM-compatible images, and keep volumes on the laptop. Never expose the Docker daemon over TCP.
-6. **Nix remote builders.** Match build architectures, verify a remote uncached ARM build and a local x86 build, and limit builder privileges and concurrency.
-7. **`smart-run`.** Build a Python launcher for new launches only, with allowlisted app IDs, argument arrays, dry-run, explicit local/remote modes, fresh metrics, pressure and latency checks, safe fallback, and duplicate-launch avoidance after ambiguous timeouts.
+### How automatic mode decides
 
-These features do not migrate live processes. Synthetic telemetry will be used for automated tests; hardware and performance claims will only be made from measured results.
+The launcher supports terminals, browsers and file managers. For a new launch, it counts eligible windows on the active workspaces. An empty desktop workspace gets priority. Otherwise, the MacBook wins only when its count is lower than **both** desktop counts and the remote checks pass. Ties stay local.
 
-## Repository layout
+<details>
+<summary><strong>Try it mentally</strong> · The PC screens have 3 and 2 windows. The MacBook has 1. Where does the next terminal open?</summary>
 
-- `modules/` — reusable opt-in NixOS modules.
-- `smart-run/` — planned launcher implementation.
-- `dashboards/` — planned monitoring dashboard definitions.
-- `examples/` — synthetic examples and usage documentation.
-- `benchmarks/` — sanitized, measured comparisons after hardware testing.
-- `tests/` — tests using synthetic telemetry.
-- `docs/` — design, setup, and validation notes.
-- `.github/` — repository metadata and future automation location. No workflows are enabled.
+On the MacBook, assuming it is reachable and ready. Change its count to 2 and the PC wins the tie.
 
-## Development roadmap
+Now imagine the MacBook’s single window is compiling a large project. It still wins the first example. This is why window count is a useful layout rule and a poor measure of spare memory.
 
-1. Establish reusable module interfaces and synthetic examples.
-2. Validate the desktop configuration in a VM; separately evaluate exact hardware support and recovery plans.
-3. Test native NixOS media on each machine before any migration, including Wi-Fi, GPU, displays, audio, sleep, and required build/network paths.
-4. Implement and validate the seven features incrementally, keeping secrets and private deployment data out of this repository.
-5. Compare local, remote, and automatic execution with repeated identical workloads; report medians, launch latency, monitoring overhead, and recovery behavior.
+</details>
 
-Migration, installation, and network benchmarking are outside this initial scaffold.
+**When memory matters, I choose the host explicitly.** CPU and memory readings are visible to the user. The current automatic policy does not use those readings. Orbit also cannot move an already-running process or lend the MacBook’s RAM to a game running on the PC.
 
-## Current status
+## What I tested
 
-**Documentation scaffold only.** No feature implementation, NixOS configuration, hardware compatibility result, network test, or benchmark is included. All seven deliverables are planned. No GitHub Actions workflows are present or enabled.
+| Check on the deployed setup | Result |
+| --- | --- |
+| Focus a window from the other computer | Worked in both directions. |
+| Minimize a window and restore it from the other computer | Passed on both hosts. |
+| Interrupt the connection between machines | Local tracking stayed responsive. Remote entries cleared and returned after reconnection. |
+| Check the bar across three displays | The clock stayed centered and updated across a minute boundary. Narrow screens used a compact format. |
 
-## Security and contribution
+The deployment and Orbit test suites passed **70 automated checks** in the machine configuration project. Those checks cover behavior and recovery. They do not quantify performance.
 
-See [SECURITY.md](SECURITY.md) for reporting guidance and the project's handling boundaries. Keep secrets out of Git history and the Nix store. Private host configuration belongs in the separate private repository. Do not publish measured claims without reproducible evidence.
+### The bug that taught me the most
+
+At one point, SSH connected successfully but clicking a PC window from the MacBook did nothing. An old bridge process still owned the communication socket after it stopped hearing from the desktop. The replacement could connect to the machine but could not take over the socket.
+
+I added a timeout, cleanup and clearer error reporting. In one forced-disconnect test, the MacBook released the abandoned socket after **11.51 seconds** and a single replacement took over. A single observation tells me the stale socket was released in that test. It cannot predict every reconnection time.
+
+## How much RAM does this save?
+
+**I haven’t measured a reliable figure yet.** A job started on the MacBook allocates its working memory there. The PC still pays for the connection, monitoring and interface. A task that needs large files copied over Wi-Fi may also take longer overall.
+
+The meaningful comparison is the same job, with the same input and output, run once on each host and repeated under similar conditions. Measure the change in available PC memory, the cost on the MacBook and the time until the result is ready.
+
+[Read the measurement protocol](docs/measuring-offload.md) · [Report a security issue privately](SECURITY.md)
+
+**What would you move to a spare laptop first?** A build, a browser session, a data analysis job, or something else? I’m especially interested in workloads where keeping the desktop responsive matters more than finishing the second job as quickly as possible.
