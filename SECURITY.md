@@ -2,7 +2,7 @@
 
 ## Scope
 
-This repository documents a two-machine NixOS workspace and a proposed performance experiment. The deployed setup uses SSH, shared input, window metadata and monitoring. Machine-specific configurations are private. There is no supported installation package here.
+This repository documents a two-machine NixOS workspace and includes an opt-in SSH benchmark. Run it only against an authorized Linux peer with a previously verified host key. Review the Python code in your checkout before allowing it to execute on a second host. Keep benchmark results and SSH diagnostics private until reviewed. The deployed setup uses SSH, shared input, window metadata and monitoring. Machine-specific configurations are private. There is no supported installation package here.
 
 ## Reporting a vulnerability
 

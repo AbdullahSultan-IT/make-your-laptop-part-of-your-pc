@@ -4,9 +4,36 @@
 
 A window opening on another machine proves where the app started. To find out whether that choice helps, measure what happens to **both computers** while they complete the same work.
 
-**Status** · Proposed experiment. No benchmark results have been published.
+## Run a controlled comparison
 
-## A fair first test
+The included runner measures a specific question. How much more memory remains available on the PC when the laptop sorts the same batch of synthetic event IDs? No files from your home directory are used as workload input.
+
+**Requirements** · Two Linux machines with different CPU architectures, Python 3.9+ on both, and a trusted SSH alias that already works with key authentication and a verified host key. The remote user must have `python3` on their noninteractive PATH. Use an unprivileged account. The example alias is `my-laptop`.
+
+From the repository root on the PC, review [the controller](../orbit.py), [observer](../observer.py) and [job](../job.py) before running them. The controller sends Python source over SSH for execution. It does not install packages or request sudo.
+
+```bash
+python3 orbit.py inventory
+mkdir -p benchmarks/results
+python3 orbit.py benchmark my-laptop --pairs 5 > benchmarks/results/run.json
+python3 chart.py < benchmarks/results/run.json > benchmarks/results/relief.svg
+```
+
+Allow about six minutes. Use fresh filenames to keep earlier results. Only render the chart after a successful run. Keep the resulting JSON and SVG private until reviewed. The output directory is ignored by Git.
+
+### What the runner does
+
+1. Records the architecture, logical CPU count, Python version and Linux-visible memory on each host. The architecture check is specific to this cross-architecture setup.
+2. Warms up both machines, then alternates the order within consecutive pairs. Each measured run has a 30-second baseline on both hosts. The job creates, sorts and hashes two million deterministic IDs in memory. Use `--rows 500000` for a smaller run.
+3. Measures available memory about every 50 ms during work and records changes in Linux memory stall time where supported. Checks the completed output hashes across runs. No silent local fallback is allowed.
+4. Reports the paired memory differences, median, range and median elapsed time. Timing starts after the SSH session and observers are ready. It includes dispatch and receipt of the result but excludes setup, file transfer and application startup.
+5. [The chart](../chart.py) recalculates the paired differences from the JSON. Bars to the right mean more memory remained available on the PC. Bars to the left indicate the opposite.
+
+**Limits** · At least 768 MiB of available memory must be observed on both hosts during baseline sampling. Each sort has a 384 MiB virtual address space limit and 30 CPU-second limit. Observers time out after 50 seconds of work. A disconnect aborts the comparison. An already started sort may finish within its limits. Run on idle physical hosts with room to spare. Container limits can be lower than host memory readings.
+
+The runner measures the sort and the observers on both systems. It cannot establish how much memory your browser, game or IDE would use, or how responsive the PC feels. The following extended protocol covers those questions separately.
+
+## Extend the test to everyday workloads
 
 Use a repeatable task that can run on both CPU architectures. One example is sorting the same synthetic log file with the same tool version, locale, memory limit and thread count. Verify the output checksum. Use generated data so the results can be shared without exposing real logs.
 
@@ -42,7 +69,7 @@ desktop relief for a pair = local peak drop − remote peak drop
 
 A positive result means the desktop had a smaller drop in available memory when the laptop ran the task. Report the median of the paired differences in MiB. Keep negative values. This is a whole-system estimate affected by caches, background activity and sampling frequency.
 
-## What to report
+## What to report for the extended test
 
 | Measure | Reason |
 | --- | --- |

@@ -4,11 +4,33 @@
 
 I built Orbit to answer that question. I use one keyboard and mouse across two desktop monitors and a MacBook Air M1. When the PC is busy, I can open my next terminal on the MacBook from the PC keyboard. The MacBook runs the terminal and the programs I start inside it.
 
+![The PC keeps the browser and game while a new job runs on the MacBook over SSH](docs/orbit.svg)
+
 The useful trick is choosing **where the work starts**. Each computer keeps its own CPU, memory and operating system. Orbit makes it easier to use both from the same desk.
 
-[See it in action](#one-keyboard-two-possible-destinations) · [How it works](#under-the-hood) · [What I tested](#what-i-tested) · [How to measure the benefit](docs/measuring-offload.md)
+[How it works](#under-the-hood) · [Live setup](#one-keyboard-two-possible-destinations) · [Benchmark guide](docs/measuring-offload.md) · [Tests](#what-i-tested)
 
-> **Project status** · Running on my two NixOS machines. This repository is a technical case study with a measurement guide. I keep the machine-specific configurations private. There is no installable release here yet.
+## Try Orbit in 30 seconds
+
+With Python 3.9 or newer, run the placement demo from the repository root. It uses sample window counts and makes no network connections.
+
+```bash
+python3 orbit.py demo 3 2 1
+```
+
+```text
+PC 3 + 2 | Laptop 1 -> Laptop (Fewest windows)
+```
+
+Those numbers are open windows on the two PC screens and the laptop. Change the last number to `2` and the PC wins the tie. Run `python3 orbit.py demo` for all four scenarios.
+
+**Want to run real work on the laptop?** The [paired benchmark](docs/measuring-offload.md) sorts identical data on each computer, checks the answers and charts how much PC memory was available in each case.
+
+| Included here | Runs in my personal setup |
+| --- | --- |
+| Standalone placement demo, Linux inventory, SSH benchmark, SVG chart generator and tests | Full NixOS desktop, graphical launcher, shared input, Orbit bar and monitoring |
+
+The tools here run independently. They do not install or change your desktop environment.
 
 ## One keyboard, two possible destinations
 
@@ -73,7 +95,13 @@ Now imagine the MacBook’s single window is compiling a large project. It still
 | Interrupt the connection between machines | Local tracking stayed responsive. Remote entries cleared and returned after reconnection. |
 | Check the bar across three displays | The clock stayed centered and updated across a minute boundary. Narrow screens used a compact format. |
 
-The deployment and Orbit test suites passed **70 automated checks** in the machine configuration project. Those checks cover behavior and recovery. They do not quantify performance.
+Run this repository’s tests on Linux with Python 3.9+. They exercise the placement rule, SSH command construction, memory guards, result integrity and chart generation. The loopback test runs both observers on one computer without contacting another machine.
+
+```bash
+python3 -B -m unittest discover -s tests -v
+```
+
+Separately, the deployment and Orbit test suites passed **70 automated checks** in the machine configuration project. Those checks cover behavior and recovery. They do not quantify performance.
 
 ### The bug that taught me the most
 
@@ -83,7 +111,7 @@ I added a timeout, cleanup and clearer error reporting. In one forced-disconnect
 
 ## How much RAM does this save?
 
-**I haven’t measured a reliable figure yet.** A job started on the MacBook allocates its working memory there. The PC still pays for the connection, monitoring and interface. A task that needs large files copied over Wi-Fi may also take longer overall.
+**No verified two-machine result has been published yet.** A job started on the MacBook allocates its working memory there. The PC still pays for the connection, monitoring and interface. A task that needs large files copied over Wi-Fi may also take longer overall.
 
 The meaningful comparison is the same job, with the same input and output, run once on each host and repeated under similar conditions. Measure the change in available PC memory, the cost on the MacBook and the time until the result is ready.
 
